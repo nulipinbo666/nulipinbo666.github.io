@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#040306">
+<title>粉金圣诞树 · Merry Christmas</title>
+<style>
+  html,body{margin:0;height:100%;background:#040306;overflow:hidden}
+  #tree{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
+  #bgm{position:fixed;left:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:9;
+    display:flex;align-items:center;gap:6px;padding:9px 16px;border-radius:999px;
+    border:1px solid rgba(244,210,173,.38);background:rgba(20,12,23,.74);color:#f7e4f0;
+    font:600 13px/1 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    cursor:pointer;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:0 4px 18px rgba(0,0,0,.4);animation:pulse 2.4s ease-in-out infinite}
+  #bgm.on{color:#f9dda0;border-color:rgba(249,221,160,.65);animation:none}
+  @keyframes pulse{0%,100%{box-shadow:0 4px 18px rgba(0,0,0,.4),0 0 0 rgba(249,221,160,0)}
+    50%{box-shadow:0 4px 18px rgba(0,0,0,.4),0 0 16px rgba(249,221,160,.55)}}
+</style>
+</head>
+<body>
+<iframe id="tree" src="https://zhufeng13579-lab.github.io/Pink-Gold-Christmas-Tree/" allow="fullscreen; autoplay" allowfullscreen></iframe>
+<button id="bgm" type="button" aria-label="播放背景音乐">♪ 点我开声音</button>
+<audio id="audio" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/CMFCbB96doofc6xRhmAc4D5unKB" loop preload="auto"></audio>
+<script>
+var btn=document.getElementById('bgm'),a=document.getElementById('audio');
+a.volume=0.9;
+function play(){a.play().then(function(){btn.textContent='♪ 音乐 开';btn.classList.add('on');}).catch(function(){});}
+function toggle(e){e.stopPropagation();if(a.paused){play();}else{a.pause();btn.textContent='♪ 点我开声音';btn.classList.remove('on');}}
+btn.addEventListener('click',toggle);
+window.addEventListener('pointerdown',function(){if(a.paused){play();}},{once:true});
+window.addEventListener('keydown',function(){if(a.paused){play();}},{once:true});
+play();
+</script>
+</body>
+</html>
