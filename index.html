@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#040306">
 <title>粉金粒子圣诞树 · 点一下就有音乐</title>
-<meta name="description" content="粉金粒子圣诞树，能拖拽旋转、双指缩放，带《IF YOU》慢版背景音乐。">
+<meta name="description" content="粉金粒子圣诞树，能拖拽旋转、双指缩放，带《IF YOU》完整版纯音乐。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="粉金粒子圣诞树 · Merry Christmas">
 <meta property="og:description" content="会转的粉金圣诞树，点一下就有音乐。">
@@ -29,13 +29,16 @@
 <body>
 <iframe id="tree" src="https://zhufeng13579-lab.github.io/Pink-Gold-Christmas-Tree/" allow="fullscreen; autoplay" allowfullscreen></iframe>
 <button id="bgm" type="button" aria-label="播放背景音乐">♪ 点我开声音</button>
-<audio id="audio" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/PMitbZy38omLauxKoGSc3fIcnBe" loop preload="auto"></audio>
+<audio id="audio" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/QER4bHjEPoZEzBxOSH1ccY8EnSd" loop preload="auto"></audio>
 <script>
 var btn=document.getElementById('bgm'),a=document.getElementById('audio');
 a.volume=0.9;
 function play(){a.play().then(function(){btn.textContent='♪ 音乐 开';btn.classList.add('on');}).catch(function(){});}
 function toggle(e){e.stopPropagation();if(a.paused){play();}else{a.pause();btn.textContent='♪ 点我开声音';btn.classList.remove('on');}}
 btn.addEventListener('click',toggle);
+a.addEventListener('ended',function(){a.currentTime=0;play();});
+a.addEventListener('stalled',function(){setTimeout(function(){if(a.paused){play();}},1500);});
+a.addEventListener('error',function(){setTimeout(function(){if(a.paused){a.load();play();}},1200);});
 window.addEventListener('pointerdown',function(){if(a.paused){play();}},{once:true});
 window.addEventListener('keydown',function(){if(a.paused){play();}},{once:true});
 play();
