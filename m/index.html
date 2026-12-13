@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#040306">
+<title>圣诞快乐 · 粉金粒子圣诞树</title>
+<meta name="description" content="点一下就有音乐的粉金粒子圣诞树，手机电脑都一样。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="圣诞快乐 · 粉金粒子圣诞树">
+<meta property="og:description" content="点一下就有音乐，单指旋转、双指缩放。">
+<meta property="og:image" content="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/MW2UbPW9HomHvex41KNcA5XTnHb">
+<meta itemprop="image" content="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/MW2UbPW9HomHvex41KNcA5XTnHb">
+<meta name="twitter:card" content="summary_large_image">
+<style>html,body{margin:0;background:#040306}</style>
+</head>
+<body>
+<script>
+var SRC = "https://zhufeng13579-lab.github.io/Pink-Gold-Christmas-Tree/";
+var MUSIC = "https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/FUVObTpSBorZrTxZ17xc7lW1npc";
+
+function boot() {
+  var ctrl = window.AbortController ? new AbortController() : null;
+  var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 7000);
+  fetch(SRC, { cache: "no-store", signal: ctrl ? ctrl.signal : undefined })
+    .then(function (r) { return r.text(); })
+    .then(function (html) {
+      clearTimeout(timer);
+      if (!html || html.length < 5000) throw new Error("short");
+      document.open();
+      document.write(html);
+      document.close();
+      setTimeout(paint, 60);
+      setTimeout(paint, 500);
+    })
+    .catch(function () { fallback(); });
+}
+
+function fallback() {
+  var f = document.createElement("iframe");
+  f.src = SRC;
+  f.setAttribute("allow", "fullscreen; autoplay");
+  f.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0";
+  document.body.appendChild(f);
+  setTimeout(paint, 900);
+}
+
+var done = false;
+function paint() {
+  if (done || !document.body) return;
+  done = true;
+  var st = document.createElement("style");
+  st.textContent = [
+    "html,body{margin:0!important;background:#040306!important;overflow:hidden!important;overscroll-behavior:none!important;height:100%}",
+    "canvas{display:block}",
+    "#cn{position:fixed;z-index:2147483000;pointer-events:none;color:#f7e4f0;",
+    "font-family:'Xingkai SC','STXingkai','Kaiti SC','KaiTi','STKaiti',serif;letter-spacing:.18em;white-space:nowrap;",
+    "text-shadow:0 1px 2px #000,0 0 6px #f5c9e9,0 0 18px #e79abc;left:7.1vw;",
+    "top:calc(17.7vh + 1.42 * clamp(22px,3.2vw,54px));font-size:clamp(21px,2.75vw,42px)}",
+    "@media (max-width:680px){#cn{left:0;right:0;text-align:center;top:calc(11.5vh + 1.38 * clamp(19px,5.5vw,30px));font-size:clamp(21px,5.6vw,32px)}}",
+    "@media (max-width:680px) and (orientation:portrait){#cn{top:calc(env(safe-area-inset-top,0px) + 46px + 1.34 * clamp(25px,7.2vw,34px))}}",
+    "#bgm{position:fixed;left:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:2147483001;",
+    "display:flex;align-items:center;gap:6px;padding:9px 16px;border-radius:999px;border:1px solid rgba(244,210,173,.38);",
+    "background:rgba(20,12,23,.74);color:#f7e4f0;font:600 13px/1 system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;",
+    "cursor:pointer;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 4px 18px rgba(0,0,0,.4);",
+    "animation:pulse 2.4s ease-in-out infinite;-webkit-tap-highlight-color:transparent}",
+    "#bgm.on{color:#f9dda0;border-color:rgba(249,221,160,.65);animation:none}",
+    "@keyframes pulse{0%,100%{box-shadow:0 4px 18px rgba(0,0,0,.4),0 0 0 rgba(249,221,160,0)}50%{box-shadow:0 4px 18px rgba(0,0,0,.4),0 0 16px rgba(249,221,160,.55)}}"
+  ].join("");
+  document.head.appendChild(st);
+
+  var cn = document.createElement("div");
+  cn.id = "cn";
+  cn.textContent = "圣诞快乐";
+  cn.setAttribute("aria-hidden", "true");
+  document.body.appendChild(cn);
+
+  var a = document.createElement("audio");
+  a.id = "audio";
+  a.src = MUSIC;
+  a.loop = true;
+  a.preload = "auto";
+  a.volume = 0.9;
+  document.body.appendChild(a);
+
+  var btn = document.createElement("button");
+  btn.id = "bgm";
+  btn.type = "button";
+  btn.textContent = "♪ 点我开声音";
+  document.body.appendChild(btn);
+
+  function play() {
+    a.play().then(function () {
+      btn.textContent = "♪ 音乐 开";
+      btn.classList.add("on");
+    }).catch(function () {});
+  }
+  btn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (a.paused) play(); else { a.pause(); btn.textContent = "♪ 点我开声音"; btn.classList.remove("on"); }
+  });
+  a.addEventListener("ended", function () { a.currentTime = 0; play(); });
+  a.addEventListener("stalled", function () { setTimeout(function () { if (a.paused) play(); }, 1500); });
+  window.addEventListener("pointerdown", function () { if (a.paused) play(); }, { once: true });
+  play();
+}
+
+boot();
+</script>
+</body>
+</html>
