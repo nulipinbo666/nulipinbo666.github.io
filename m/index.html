@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#040306">
 <title>圣诞快乐 · 粉金粒子圣诞树</title>
-<meta name="description" content="点一下就有音乐的粉金粒子圣诞树，手机电脑都一样。">
+<meta name="description" content="点一下就有音乐的粉金粒子圣诞树，手机电脑都一样高清。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="圣诞快乐 · 粉金粒子圣诞树">
 <meta property="og:description" content="点一下就有音乐，单指旋转、双指缩放。">
@@ -19,16 +19,25 @@
 var SRC = "https://zhufeng13579-lab.github.io/Pink-Gold-Christmas-Tree/";
 var MUSIC = "https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/FUVObTpSBorZrTxZ17xc7lW1npc";
 
+function sharpen(html) {
+  return html
+    .replace("dpr=Math.min(devicePixelRatio||1,mobile?1.15:1.55)", "dpr=Math.min(devicePixelRatio||1,mobile?2.5:1.8)")
+    .replace("let cap=mobile?1100:2000", "let cap=mobile?2400:2400")
+    .replace("mobile ? (quality==='high'?2.0:quality==='medium'?1.65:1.25) : 1.5", "mobile ? (quality==='high'?2.6:quality==='medium'?2.4:1.7) : 1.8")
+    .replace("mobile?(quality==='high'?1900:quality==='medium'?1550:1150):2000", "mobile?(quality==='high'?2800:quality==='medium'?2600:1600):2400");
+}
+
 function boot() {
   var ctrl = window.AbortController ? new AbortController() : null;
-  var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 7000);
+  var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 8000);
   fetch(SRC, { cache: "no-store", signal: ctrl ? ctrl.signal : undefined })
     .then(function (r) { return r.text(); })
     .then(function (html) {
       clearTimeout(timer);
       if (!html || html.length < 5000) throw new Error("short");
+      var out = sharpen(html);
       document.open();
-      document.write(html);
+      document.write(out);
       document.close();
       setTimeout(paint, 60);
       setTimeout(paint, 500);
@@ -102,6 +111,13 @@ function paint() {
   a.addEventListener("ended", function () { a.currentTime = 0; play(); });
   a.addEventListener("stalled", function () { setTimeout(function () { if (a.paused) play(); }, 1500); });
   window.addEventListener("pointerdown", function () { if (a.paused) play(); }, { once: true });
+
+  setInterval(function () {
+    if (!document.body) return;
+    if (!document.getElementById("bgm")) document.body.appendChild(btn);
+    if (!document.getElementById("cn")) document.body.appendChild(cn);
+  }, 1500);
+
   play();
 }
 
