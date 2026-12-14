@@ -3239,6 +3239,8 @@ class HandAlignment {
 class HandControl {
   constructor(onPose,onStatus,onTurn) {
     this.video=$('camera');
+    this.video.defaultMuted=true;this.video.muted=true;this.video.playsInline=true;
+    this.video.setAttribute('x5-video-player-type','h5-page');
     this.filter=new PoseFilter();this.rotator=new PalmTurn();this.alignment=new HandAlignment();
     this.onPose=onPose;this.onStatus=onStatus;this.onTurn=onTurn;
     this.stage='off';this.sensitivity=.60;
@@ -3259,7 +3261,7 @@ class HandControl {
     if(this.video.cancelVideoFrameCallback) this.video.cancelVideoFrameCallback(this.tickId);
     else cancelAnimationFrame(this.tickId);
     haltStream(this.stream);this.stream=null;
-    this.video.pause();this.video.srcObject=null;
+    this.video.pause();this.video.srcObject=null;music.cameraChange();
     this.detector?.close();this.detector=null;
     this.alignment.reset();this.stage='off';this.filter.clear();this.rotator.reset();this.lastVideo=-1;
     this.interval=33;this.resultTime=0;this.maxGap=240;
@@ -3272,16 +3274,18 @@ class HandControl {
       this.status('当前浏览器无法开启摄像头，可点击画面或拖动互动');return;
     }
     const version=++this.version;
-    this.stage='loading';body.dataset.mode='loading';
+    music.cameraChange();this.stage='loading';body.dataset.mode='loading';
     $('camera-label').textContent='取消开启';$('camera-action').setAttribute('aria-pressed','true');
     this.status('正在开启摄像头与手势识别…');
     this.aborter=new AbortController();const signal=this.aborter.signal;
     try {
       const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640,height:480,frameRate:{ideal:30}},audio:false});
       if(this.version!==version) { haltStream(stream);return; }
-      this.stream=stream;this.video.srcObject=stream;
+      this.stream=stream;this.video.muted=true;
+      this.video.srcObject=stream;
+      music.cameraChange();
       this.status('摄像头已就绪 · 正在准备手势识别');
-      await this.video.play();
+      await this.video.play();music.cameraChange();
       if(this.version!==version) return;
       let detector;
       this.status('正在启动本地手势识别…');
@@ -3778,6 +3782,62 @@ class HolidayMusic {
     this.media=$('score');this.volume=.46;
     this.version=0;this.offset=0;this.playing=false;this.loading=false;
     this.pending=Promise.resolve();this.awaitingInput=false;this.syncIntro=false;
+    this.wanted=false;this.until=0;this.attempts=0;this.lastProgress=performance.now();
+    const audio=this.media;
+    audio.addEventListener('timeupdate',()=>{
+      const pos=audio.currentTime;
+      if(pos>0 && Math.abs(pos-this.offset)>.025){
+        this.offset=pos;this.lastProgress=performance.now();
+        if(this.lastProgress-this.lastRetry>3500)this.attempts=0;
+      }
+    });
+    audio.addEventListener('pause',()=>{
+      if(!this.wanted || !audio.paused)return;
+      this.playing=this.loading=false;
+      if(this.protected() || document.hidden)this.recover();
+      else this.wanted=false;
+      this.state();
+    });
+    audio.addEventListener('playing',()=>{
+      if(!this.wanted||audio.paused)return;
+      this.lastProgress=performance.now();
+      this.loading=this.awaitingInput=false;this.playing=true;this.state();
+    });
+    const resume=()=>{if(this.wanted&&!document.hidden)this.recover()};
+    document.addEventListener('visibilitychange',resume);
+    window.addEventListener('focus',resume);
+    // Some mobile webviews stop the audio clock without sending a pause event.
+    setInterval(()=>{
+      if(!this.wanted||document.hidden||!this.protected()||this.awaitingInput)return;
+      if(audio.paused)this.recover();
+      else if(this.playing && audio.readyState>=3 && performance.now()-this.lastProgress>2400){
+        this.lastProgress=performance.now();
+        audio.pause();this.recover();
+      }
+    },1100);
+  }
+  protected() {
+    return hand.stage!=='off'||performance.now()<this.until;
+  }
+  cameraChange() {
+    this.until=performance.now()+4600;
+    this.lastProgress=performance.now();
+    if(this.wanted)this.recover();
+  }
+  recover() {
+    if(this.timer||!this.wanted||this.awaitingInput)return;
+    this.timer=setTimeout(()=>{
+      this.timer=0;
+      if(!this.wanted||this.awaitingInput||document.hidden||!this.media.paused)return;
+      if(this.attempts>=3){this.tapToResume();return;}
+      this.lastRetry=performance.now();this.attempts++;
+      this.syncIntro=false;this.pending=this.play();
+    },this.attempts?460:100);
+  }
+  tapToResume() {
+    this.syncIntro=this.loading=this.playing=false;
+    this.awaitingInput=true;this.state();
+    notify('轻触画面，继续播放音乐');
   }
   state() {
     $('start-show').hidden=!(this.syncIntro && this.awaitingInput);
@@ -3786,6 +3846,7 @@ class HolidayMusic {
     $('music-label').textContent=this.loading?'加载音乐':this.playing?'暂停音乐':this.awaitingInput?'轻触播放':'播放音乐';
   }
   stop() {
+    this.wanted=false;clearTimeout(this.timer);this.timer=0;
     ++this.version;this.awaitingInput=false;this.syncIntro=false;
     this.media.pause();this.playing=this.loading=false;this.state();
   }
@@ -3794,7 +3855,7 @@ class HolidayMusic {
     const early=$('loading').dataset.tap;
     if(early){
       age=Math.min(9.3,Math.max(0,(Date.now()-Number(early))*.001));
-      if(!this.media.paused){this.playing=true;this.state();return;}
+      if(!this.media.paused){this.wanted=this.playing=true;this.state();return;}
       this.syncIntro=false;
       this.begin();return;
     }
@@ -3821,7 +3882,9 @@ class HolidayMusic {
     if(position>=10.45)this.syncIntro=false;
     return Math.max(current+dt*.85,Math.min(current+dt*1.2,position));
   }
-  begin() { this.awaitingInput=false;this.pending=this.play(); }
+  begin() {
+    this.attempts=0;this.wanted=true;this.awaitingInput=false;this.pending=this.play();
+  }
   toggle() { if(this.playing||this.loading)this.stop();else this.begin(); }
   async play() {
     const serial=++this.version;
@@ -3830,20 +3893,28 @@ class HolidayMusic {
       if(!this.media.getAttribute('src'))this.media.src='./music.mp3';
       if(this.media.error)this.media.load();
       this.media.volume=this.volume;
+      if(this.offset>.5 && this.media.currentTime<.05 && this.media.readyState && !this.media.ended &&
+         this.offset<this.media.duration-1){
+        try{this.media.currentTime=this.offset}catch{}
+      }
       await this.media.play();
-      if(serial===this.version) {this.loading=false;this.playing=true;this.state();}
+      if(serial===this.version) {this.loading=false;this.playing=!this.media.paused;this.state();}
     } catch(error) {
       if(serial!==this.version)return;
       if(error.name==='NotAllowedError'){
+        if(this.protected() || this.offset>0){this.tapToResume();return;}
         if(age>.35)this.syncIntro=false;
         this.loading=this.playing=false;this.awaitingInput=true;this.state();
         return;
       }
       this.syncIntro=false;this.playing=this.loading=false;this.state();
+      if(error.name==='AbortError' && this.protected() && this.wanted){this.recover();return;}
+      this.wanted=false;
       if(error.name!=='AbortError')notify('音乐暂未加载，轻触播放音乐可重试');
     }
   }
 }
+
 const music=new HolidayMusic();
 function resumeOpeningMusic(event){
   if(!music.awaitingInput || event.defaultPrevented)return;
@@ -3887,7 +3958,13 @@ document.addEventListener('visibilitychange',()=>{
   lastFrame=performance.now();
   if(flags.gl)graphics.clock.getDelta();
 });
-window.addEventListener('pagehide',()=>{if(hand.stage!=='off')hand.stop();music.stop();});
+window.addEventListener('pagehide',event=>{
+  music.returning=event.persisted && music.wanted;
+  music.stop();if(hand.stage!=='off')hand.stop();
+});
+window.addEventListener('pageshow',event=>{
+  if(event.persisted && music.returning){music.returning=false;music.begin();}
+});
 resize();frame(0,performance.now());
 lastFrame=performance.now();
 body.dataset.renderer='canvas';body.dataset.ready='true';$('loading').classList.add('done');
