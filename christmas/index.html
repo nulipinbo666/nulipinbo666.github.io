@@ -32,9 +32,9 @@ html,body{margin:0;background:#060b18}
 #loading a{position:absolute;bottom:4%;left:0;right:0;color:#bbd2eb;text-align:center;font:12px system-ui;text-underline-offset:4px}
 #loading[data-tap] #opening-text{font:clamp(32px,10vw,60px) 'Holiday Script','Snell Roundhand',cursive;letter-spacing:0;color:#fff5e0;text-shadow:0 0 15px #fff6cd80}
 </style>
-<audio playsinline webkit-playsinline id="score" preload="none" loop src="./sound.m4a"></audio>
+<audio playsinline webkit-playsinline id="score" preload="auto" autoplay loop src="./sound.m4a"></audio>
 <div id="loading"><canvas id="first-light"></canvas>
-<button id="early-play" type="button"><span id="opening-text">轻触播放音乐</span></button>
+<button id="early-play" type="button" aria-label="播放音乐"><span id="opening-text"></span></button>
 <a id="retry-show" hidden href="./?v=reload">重新载入完整动画</a></div>
 <script>
 (function(){
@@ -57,6 +57,19 @@ html,body{margin:0;background:#060b18}
     }catch(_){}
   };
   if(!a.canPlayType('audio/mp4; codecs="mp4a.40.2"'))a.src='./music.mp3';
+  function earlyStart(){
+    if(box.classList.contains('done')||document.hidden||box.dataset.silent)return;
+    window.preferPlayback();
+    a.muted=false;try{a.volume=.82}catch(_){}
+    if(!a.paused)return;
+    try{
+      var play=a.play();
+      if(play)play.catch(function(){if(!tapped&&a.paused)label.textContent='轻触播放音乐'});
+    }catch(_){label.textContent='轻触播放音乐'}
+  }
+  a.addEventListener('playing',function(){if(!tapped)label.textContent=''});
+  document.addEventListener('WeixinJSBridgeReady',earlyStart,{once:true});
+  earlyStart();
   retry.href='./?v='+t0;
   setTimeout(function(){if(!box.classList.contains('done'))retry.hidden=false},22000);
   document.getElementById('early-play').onclick=function(){
@@ -65,8 +78,8 @@ html,body{margin:0;background:#060b18}
       tapped=Date.now();box.setAttribute('data-tap',String(tapped));label.style.top='82%';label.textContent='Merry Christmas';
       a.muted=false;try{a.volume=.82}catch(_){}
       window.unlockSong();
-    }else if(!a.paused){a.pause();return}
-    try{var play=a.play();if(play)play.catch(function(){});}catch(_){}
+    }else if(!a.paused){box.dataset.silent='1';a.autoplay=false;a.pause();return}
+    delete box.dataset.silent;earlyStart();
   };
   var c=el.getContext('2d'),w,h,stars=[],r=Math.random,d=Math.min(2,window.devicePixelRatio||1),last=0;
   var tau=2*Math.PI;
@@ -3709,6 +3722,54 @@ class BufferedSong {
       this.player.nativeFallback();
     },2200);
   }
+  // Cache encoded bytes once. Read ahead even when the main thread is busy
+  // animating the tree, and only decode the current and next two sections.
+  async readTo(to){
+    if(!this.file){
+      this.file=new Uint8Array(this.sizes.slice(1).reduce((a,b)=>a+b,0));
+      this.loaded=0;this.waiters=[];
+    }
+    if(this.loaded>=to)return;
+    if(!this.downloading)this.download();
+    return new Promise((resolve,reject)=>this.waiters.push({to,resolve,reject}));
+  }
+  async download(){
+    this.downloading=true;
+    const ctrl=new AbortController();
+    let timer;
+    const watch=()=>{
+      clearTimeout(timer);
+      timer=setTimeout(()=>ctrl.abort(),16000);
+    };
+    const add=bytes=>{
+      this.file.set(bytes,this.loaded);this.loaded+=bytes.length;
+      this.waiters=this.waiters.filter(w=>{
+        if(w.to>this.loaded)return true;
+        w.resolve();return false;
+      });
+      watch();
+    };
+    try{
+      watch();
+      const headers=this.loaded?{Range:'bytes='+this.loaded+'-'}:{};
+      const res=await fetch('./melody.bin',{headers,priority:'high',signal:ctrl.signal});
+      if(!res.ok)throw Error('Music request failed');
+      if(res.status===200)this.loaded=0;
+      if(res.body?.getReader){
+        const reader=res.body.getReader();
+        for(;;){
+          const data=await reader.read();
+          if(data.done)break;
+          add(data.value);
+        }
+      }else add(new Uint8Array(await res.arrayBuffer()));
+      if(this.loaded!==this.file.length)throw Error('Incomplete music');
+    }catch(error){
+      for(const w of this.waiters.splice(0))w.reject(error);
+    }finally{
+      clearTimeout(timer);this.downloading=false;
+    }
+  }
   async section(i) {
     let bytes;
     if(i===0) {
@@ -3724,21 +3785,8 @@ class BufferedSong {
     }else{
       const from=this.sizes.slice(1,i).reduce((a,b)=>a+b,0);
       const to=from+this.sizes[i];
-      if(!this.file && (!this.part || from<this.part.from || to>this.part.end)){
-        // Keep the first network read small, even when the camera is also
-        // fetching its model. Never wait for a 40-second batch to finish.
-        const end=to;
-        const control=new AbortController();
-        const timer=setTimeout(()=>control.abort(),20000);
-        try{
-          const resp=await fetch('./melody.bin',{headers:{Range:'bytes='+from+'-'+(end-1)},priority:'high',signal:control.signal});
-          if(!resp.ok)throw Error('Audio unavailable');
-          const buf=await resp.arrayBuffer();
-          if(resp.status===200)this.file=buf;
-          else this.part={from,end,buf};
-        }finally{clearTimeout(timer)}
-      }
-      bytes=this.file?this.file.slice(from,to):this.part.buf.slice(from-this.part.from,to-this.part.from);
+      await this.readTo(to);
+      bytes=this.file.slice(from,to).buffer;
     }
     return new Promise((ok,fail)=>this.ctx.decodeAudioData(bytes,ok,fail));
   }
@@ -3780,9 +3828,15 @@ class BufferedSong {
       p.loading=p.awaitingInput=false;p.playing=true;p.state();
       const update=()=>{p.offset=this.position()};
       update();this.tick=setInterval(update,120);
-      this.queue(id,(i+1)%this.sizes.length,0,end);
     };
     node.onended=()=>{this.nodes.delete(node);node.disconnect()};
+    const schedule=()=>{
+      if(id!==this.generation)return;
+      const wait=end-this.ctx.currentTime-20;
+      if(wait>.02)setTimeout(schedule,wait*1000);
+      else this.queue(id,(i+1)%this.sizes.length,0,end);
+    };
+    schedule();
     if(!when)activate();
     else{
       const check=()=>{
@@ -3841,17 +3895,21 @@ class HolidayMusic {
     window.addEventListener('focus',resume);
     navigator.audioSession?.addEventListener?.('statechange',resume);
     $('camera').addEventListener('playing',()=>this.cameraChange());
-    window.addEventListener('song-ready',()=>{
-      if(this.mobile&&this.wanted&&!this.preferNative&&!this.backup&&window.songContext&&
-         hasOpening() && (this.loading||this.protected()) && this.media.currentTime<9.6){
-        this.offset=this.media.currentTime;this.alternate();
-      }
-    },{once:true});
+    // A webview may only grant playback once its host has finished starting.
+    const retryAutoplay=()=>{
+      if(!this.wanted || this.backup || document.hidden || this.playing || !audio.paused)return;
+      this.awaitingInput=false;this.pending=this.play();
+    };
+    document.addEventListener('WeixinJSBridgeReady',retryAutoplay,{once:true});
+    document.addEventListener('visibilitychange',()=>{
+      if(!document.hidden && !this.offset && this.syncIntro)retryAutoplay();
+    });
     // Some mobile webviews stop the audio clock without sending a pause event.
     setInterval(()=>{
       if(!this.wanted||document.hidden||this.awaitingInput)return;
       if(this.backup){this.backup.checkClock();return;}
-      if(performance.now()-this.lastProgress>(window.songContext?1800:5500) && (this.loading||this.playing) && (!this.protected()||audio.readyState<3)){
+      if(performance.now()-this.lastProgress>(window.songContext?3600:9000) && (this.loading||this.playing) && (!this.protected()||audio.readyState<3)){
+        if(!window.songContext && !this.offset){this.tapToResume();return;}
         this.alternate();return;
       }
       if(!this.protected())return;
@@ -3910,11 +3968,8 @@ class HolidayMusic {
   beforeCamera(){
     if(!this.wanted)return;
     window.unlockSong();
-    const pos=this.media.currentTime;
-    if(this.mobile&&!this.preferNative&&!this.backup&&window.songContext&&hasOpening()&&pos<9.6){
-      this.offset=pos;
-      this.alternate();
-    }
+    // Keep the original stream playing through a camera grant. Only recover if
+    // the browser actually interrupts the audio session.
     this.cameraChange();
   }
   recover() {
@@ -3946,20 +4001,15 @@ class HolidayMusic {
   }
 
   autoplay() {
-    const early=$('loading').dataset.tap;
-    if(early){
-      this.syncIntro=true;
-      if(!this.media.paused){
-        this.wanted=true;this.playing=this.media.currentTime>0;this.loading=!this.playing;
-        this.offset=this.media.currentTime;this.state();
-        return;
-      }
-      this.begin();return;
+    this.media.autoplay=false;
+    if($('loading').dataset.silent){this.stop();return;}
+    this.syncIntro=this.wanted=true;
+    if(!this.media.paused && this.media.currentTime>0){
+      this.offset=this.media.currentTime;this.playing=true;this.state();return;
     }
-    this.syncIntro=true;
-    if(this.mobile){
-      this.awaitingInput=true;this.state();
-    }else this.begin();
+    if(document.hidden)return;
+    window.preferPlayback();
+    this.pending=this.play();
   }
   replayIntro() {
     const active=this.playing || this.loading || this.awaitingInput;
@@ -3970,7 +4020,8 @@ class HolidayMusic {
   begin() {
     this.attempts=0;this.wanted=true;this.awaitingInput=false;
     if(navigator.userActivation?.isActive || this.backup || navigator.maxTouchPoints)window.unlockSong();
-    if(this.mobile&&!this.preferNative&&!this.backup&&window.songContext&&hasOpening()){
+    if(this.mobile&&!this.preferNative&&!this.backup&&window.songContext&&hasOpening()&&
+       this.media.readyState<3 && this.offset<.01){
       this.alternate();return;
     }
     if(this.backup){
@@ -3998,7 +4049,6 @@ class HolidayMusic {
       if(error.name==='NotAllowedError'){
         if(window.songContext && (window.songContext.state==='running'||navigator.userActivation?.isActive)){this.alternate();return;}
         if(this.protected() || this.offset>0){this.tapToResume();return;}
-        if(age>.35)this.syncIntro=false;
         this.loading=this.playing=false;this.awaitingInput=true;this.state();
         return;
       }
